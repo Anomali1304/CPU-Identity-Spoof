@@ -55,6 +55,8 @@ static int get_processor(struct task_struct *task)
 
 		if (tracks[index].task == task) {
 			processor = tracks[index].processor;
+			tracks[index].task = NULL;
+			tracks[index].processor = -1;
 			break;
 		}
 		if (!tracks[index].task)
