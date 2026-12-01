@@ -1,0 +1,92 @@
+name: Build CPU Identity Spoof
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cpu_identity_spoof.c'
+      - 'Makefile'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'cpu_identity_spoof.c'
+      - 'Makefile'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+env:
+  GKI_MANIFEST_URL: https://android.googlesource.com/kernel/manifest
+  GKI_MANIFEST_BRANCH: common-android12-5.10-lts
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout module
+        uses: actions/checkout@v4
+        with:
+          path: cpu_identity_spoof
+
+      - name: Install repo tool
+        run: |
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo > /tmp/repo
+          chmod +x /tmp/repo
+          sudo mv /tmp/repo /usr/local/bin/repo
+
+      - name: Sync GKI common kernel
+        run: |
+          mkdir -p ~/OSS && cd ~/OSS
+          git config --global user.email "ci@example.com"
+          git config --global user.name "ci"
+          repo init --no-repo-verify -u "$GKI_MANIFEST_URL" -b "$GKI_MANIFEST_BRANCH" --repo-rev=main --depth=1
+          repo sync -j"$(nproc)" --no-tags --no-clone-bundle --current-branch -f
+
+      - name: Locate GKI build config
+        run: |
+          cd ~/OSS/common
+          ls build.config*
+          if [ -f build.config.gki.aarch64 ]; then
+            echo "GKI_CONFIG=build.config.gki.aarch64" >> "$GITHUB_ENV"
+          elif [ -f build.config.gki_kernel.aarch64 ]; then
+            echo "GKI_CONFIG=build.config.gki_kernel.aarch64" >> "$GITHUB_ENV"
+          else
+            echo "::error::Plain GKI aarch64 build config not found"
+            exit 1
+          fi
+
+      - name: Prepare kernel headers
+        run: |
+          cd ~/OSS/common
+          CLANG_PREBUILT_BIN=$(grep -E '^CLANG_PREBUILT_BIN=' build.config.common | cut -d= -f2)
+          test -n "$CLANG_PREBUILT_BIN"
+          test -d "$HOME/OSS/$CLANG_PREBUILT_BIN"
+          export PATH="$HOME/OSS/$CLANG_PREBUILT_BIN:$PATH"
+          clang --version
+          MAKE_ARGS="ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1"
+          make $MAKE_ARGS gki_defconfig
+          make $MAKE_ARGS -j"$(nproc)" modules_prepare
+          grep -E '^CONFIG_CFI_CLANG=|^CONFIG_KPROBES=' .config || true
+
+      - name: Check toolchain
+        working-directory: cpu_identity_spoof
+        run: make check-clang WORKSPACE="$HOME/OSS" KDIR="$HOME/OSS/common"
+
+      - name: Build and strip module
+        working-directory: cpu_identity_spoof
+        run: make WORKSPACE="$HOME/OSS" KDIR="$HOME/OSS/common"
+
+      - name: Verify module
+        working-directory: cpu_identity_spoof
+        run: |
+          test -s cpu_identity_spoof.ko
+          file cpu_identity_spoof.ko
+          llvm-readelf -h cpu_identity_spoof.ko
+          llvm-readelf -S cpu_identity_spoof.ko | grep -E '\.modinfo|\.gnu.linkonce.this_module'
+          ls -lh cpu_identity_spoof.ko
+
+      - name: Upload module
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu_identity_spoof
+          path: cpu_identity_spoof/cpu_identity_spoof.ko
+          if-no-files-found: error
