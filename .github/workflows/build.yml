@@ -22,13 +22,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout module
-        uses: actions/checkout@v4
-        with:
-          repository: Anomali1304/CPU-Identity-Spoof
-          ref: refs/heads/main
-          fetch-depth: 1
-          path: cpu_identity_spoof
+      - name: Download module source
+        run: |
+          mkdir -p cpu_identity_spoof
+          curl -fL "https://codeload.github.com/Anomali1304/CPU-Identity-Spoof/tar.gz/refs/heads/main" \
+            | tar -xz --strip-components=1 -C cpu_identity_spoof
+          test -s cpu_identity_spoof/cpu_identity_spoof.c
+          test -s cpu_identity_spoof/Makefile
 
       - name: Install repo tool
         run: |
