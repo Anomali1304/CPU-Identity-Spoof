@@ -25,6 +25,9 @@ jobs:
       - name: Checkout module
         uses: actions/checkout@v4
         with:
+          repository: Anomali1304/CPU-Identity-Spoof
+          ref: refs/heads/main
+          fetch-depth: 1
           path: cpu_identity_spoof
 
       - name: Install repo tool
