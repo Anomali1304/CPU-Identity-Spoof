@@ -73,7 +73,7 @@ static int seq_printf_pre_handler(struct kprobe *p, struct pt_regs *regs)
 	if (!fmt)
 		return 0;
 
-	if (!strncmp(fmt, "processor\t: %", 14)) {
+	if (!strncmp(fmt, "processor\t: %d", 14)) {
 		set_processor(current, (int)arg);
 		return 0;
 	}
